@@ -289,7 +289,7 @@
         const img = document.createElement('img');
         img.alt = node.getAttribute('alt') || '';
         img.loading = 'lazy';
-        img.dataset.src = u;
+        img.dataset.postSrc = u;
         imageJobs.push(img);
         return img;
       }
@@ -318,7 +318,7 @@
       if (!article.open || hydrated) return;
       hydrated = true;
       imageJobs.forEach(async img => {
-        const url = await decryptCover(img.dataset.src);
+        const url = await decryptCover(img.dataset.postSrc);
         if (url) img.src = url;
         else img.alt = '图片暂时无法读取';
       });
