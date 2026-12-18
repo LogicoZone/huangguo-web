@@ -334,12 +334,26 @@ async function getCategory(tid, sort, page, size) {
 }
 
 async function getDetail(id) {
+  // Use the source's detailed response instead of the generic /detail adapter,
+  // which intentionally maps away episode information.
   const d = await api('/videos/' + encodeURIComponent(id));
   const it = (d && d.data) || {};
-  const eps = [];
-  const n = Number(it.episode_count || it.total_episodes || 1);
-  for (let i = 1; i <= n; i++) eps.push({ ep: String(i), url: SITE + '/video/' + id + '/' });
-  return { item: fromItem(it), episodes: eps, raw: it };
+  if (!it.id) throw Error('详情为空');
+  const item = fromItem(it);
+  const availableCount = Number(it.episode_count) || Number(it.total_episodes) || 0;
+  const sourceEpisodes = Array.isArray(it.episodes) ? it.episodes : [];
+  let episodes = sourceEpisodes.map((entry, index) => {
+    const ep = entry && typeof entry === 'object'
+      ? (entry.ep || entry.episode || entry.number || entry.episode_number || index + 1)
+      : (Number(entry) || index + 1);
+    return { ep: String(ep), title: entry && typeof entry === 'object' ? (entry.title || entry.name || '') : '' };
+  });
+  // Some detail endpoints only return an episode count, not individual entries.
+  if (!episodes.length) {
+    const count = Number.isFinite(availableCount) ? Math.min(1000, Math.max(0, Math.floor(availableCount))) : 0;
+    episodes = Array.from({ length: count }, (_, i) => ({ ep: String(i + 1) }));
+  }
+  return { item, episodes, raw: it };
 }
 
 async function getTopics() {
