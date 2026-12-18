@@ -631,6 +631,23 @@ async function handle(request) {
     if (p.indexOf('/category/') === 0) return json(await category(p.split('/')[2] || 'ai-duanju', sort, page, size));
     if (p.indexOf('/ranks/') === 0) return json(await ranks(p.split('/')[2] || 'hot', page, size));
     if (p.indexOf('/topics') === 0) return json(await topics(url.searchParams.get('slug') || '', page, size));
+    // Isolated Chigua post API. Never feed post IDs into the drama/video resolver.
+    if (/^\/post\/\d+$/.test(p)) {
+      const id = p.split('/')[2];
+      const result = await dxCall('dynamic', SITE, dxPacket('GET', '/api/posts/' + id));
+      if (result.status !== 200) return json({ error: 'Post detail HTTP ' + result.status }, 502);
+      const payload = JSON.parse(result.body);
+      if (payload.status === 0) return json({ error: payload.msg || 'Post unavailable' }, 404);
+      return json(payload);
+    }
+    if (/^\/post\/\d+\/playback$/.test(p)) {
+      const id = p.split('/')[2];
+      const result = await dxCall('playback', SITE, dxPacket('POST', '/api/posts/' + id + '/playback', {}));
+      if (result.status !== 200) return json({ error: 'Post playback HTTP ' + result.status }, 502);
+      const payload = JSON.parse(result.body);
+      if (payload.status === 0) return json({ error: payload.msg || 'Post playback unavailable' }, 404);
+      return json(payload);
+    }
     if (p.indexOf('/chigua') === 0) return json(await chigua(url.searchParams.get('cate') || 'all', page, size));
     if (p.indexOf('/search/') === 0) return json(await search(decodeURIComponent(p.split('/')[2] || ''), page, size));
     if (p.indexOf('/detail/') === 0) return json(await detail(p.split('/')[2] || ''));
