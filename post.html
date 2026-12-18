@@ -6,6 +6,7 @@
 <title>吃瓜详情 · 黄果解析</title>
 <link rel="stylesheet" href="style.css?v=20261113b">
 <style>
+.post-content p{margin:0 0 1em}.post-content img{display:block;max-width:100%;height:auto;margin:12px auto;border-radius:8px}.post-content a{overflow-wrap:anywhere}.post-content blockquote{border-left:3px solid #777;padding-left:12px;margin:12px 0}
 .post-main{max-width:980px;margin:24px auto;padding:0 18px}
 .post-panel{background:var(--panel,#171717);padding:24px;border-radius:12px}
 .post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
@@ -14,6 +15,7 @@
 .post-media video{width:100%;background:#000}
 .post-status{margin:12px 0}
 </style>
+<script src="https://huangguo-parser.13681235735.workers.dev/hls.js" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -31,68 +33,214 @@
 </main>
 <script src="app.js?v=20261218-post-detail-fix"></script>
 <script>
-(async function(){
-  const id=new URLSearchParams(location.search).get('id');
-  const title=document.querySelector('#post-title');
-  const status=document.querySelector('#post-status');
-  const content=document.querySelector('#post-content');
-  const media=document.querySelector('#post-media');
-  if(!id || !/^\d+$/.test(id)){title.textContent='无效的文章 ID';return;}
-  function resolveUrl(value){
-    if(typeof value!=='string' || !value.trim()) return '';
-    try{
-      const u=new URL(value,SITE);
-      return ['https:','http:'].includes(u.protocol)?u.href:'';
-    }catch(e){return '';}
+(async function () {
+  // This page is intentionally independent of play.html and the regular
+  // drama playback flow. The generic api() adapter is not used for posts.
+  const id = new URLSearchParams(location.search).get('id');
+  const title = document.querySelector('#post-title');
+  const status = document.querySelector('#post-status');
+  const content = document.querySelector('#post-content');
+  const media = document.querySelector('#post-media');
+  if (!id || !/^\d+$/.test(id)) {
+    title.textContent = '无效的文章 ID';
+    return;
   }
-  function addImage(value){
-    const url=resolveUrl(value);
-    if(!url)return;
-    // Covers on the source may be encrypted; use the shared image hydrator.
-    const wrap=document.createElement('div');
-    wrap.innerHTML=imgTag(url,title.textContent);
-    const img=wrap.firstElementChild;
-    if(img){media.appendChild(img);hydrateCovers(media);}
+
+  const postEndpoint = '/api/posts/' + id;
+  const workerEndpoint = WORKER + '/api/post/' + encodeURIComponent(id);
+  const imageJobs = [];
+  const videoUrls = new Set();
+
+  function safeUrl(raw) {
+    if (typeof raw !== 'string' || !raw.trim()) return '';
+    try {
+      const u = new URL(raw.trim(), SITE);
+      return /^https?:$/.test(u.protocol) ? u.href : '';
+    } catch (_) { return ''; }
   }
-  function addVideo(value){
-    const url=resolveUrl(value);
-    if(!url)return;
-    if(!/\.(mp4|webm|ogg)(\?|$)/i.test(url))return;
-    const video=document.createElement('video');
-    video.controls=true;video.playsInline=true;video.preload='metadata';
-    video.src=url;media.appendChild(video);
+  function mediaValue(entry) {
+    if (typeof entry === 'string') return entry;
+    if (!entry || typeof entry !== 'object') return '';
+    return entry.url || entry.src || entry.video_url || entry.play_url || entry.playUrl || '';
   }
-  try{
-    // Posts and videos have different IDs and APIs. Do not use /videos/{id}.
-    const response=await api('/posts/'+encodeURIComponent(id));
-    // The direct API returns {data:{...}}. Older Worker responses may wrap
-    // the post differently, so handle either without treating it as a video.
-    const post=response?.data?.post || response?.data?.item || response?.data || response?.post || response;
-    if(!post || typeof post!=='object' || (!post.id && !post.title && !post.content)){
+  async function readPost() {
+    let directError = null;
+    try {
+      const result = await dxCall('dynamic', dxPacket('GET', postEndpoint));
+      if (result.status !== 200) throw Error('Upstream HTTP ' + result.status);
+      const parsed = JSON.parse(result.body);
+      if (parsed.status === 0) throw Error(parsed.msg || '文章不存在');
+      return parsed;
+    } catch (e) {
+      directError = e;
+      console.warn('[Chigua] Direct dynamic endpoint unavailable; trying Worker', e);
+    }
+    try {
+      const response = await fetch(workerEndpoint, { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw Error('Worker HTTP ' + response.status);
+      const parsed = await response.json();
+      if (parsed.error || parsed.status === 0) throw Error(parsed.error || parsed.msg || '文章不存在');
+      return parsed;
+    } catch (e) {
+      throw Error('文章接口不可用（直连：' + (directError?.message || '失败') +
+        '；Worker：' + e.message + '）。');
+    }
+  }
+  function addImage(raw, alt) {
+    const url = safeUrl(raw);
+    if (!url) return;
+    const img = document.createElement('img');
+    img.alt = alt || '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    // Never set src to the encrypted original URL: it cannot be displayed.
+    img.dataset.src = url;
+    imageJobs.push(img);
+    return img;
+  }
+  async function renderImages() {
+    const unique = new Map();
+    for (const img of imageJobs) {
+      const url = img.dataset.src;
+      if (!url) continue;
+      let task = unique.get(url);
+      if (!task) {
+        task = decryptCover(url);
+        unique.set(url, task);
+      }
+      task.then((decoded) => {
+        if (decoded) img.src = decoded;
+        else {
+          img.alt = img.alt || '图片暂时无法读取';
+          img.style.display = 'none';
+        }
+      }).catch((e) => console.warn('[Chigua] Image decoding failed', e));
+    }
+  }
+  function renderArticle(html) {
+    const parsed = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const allowed = new Set(['P','BR','DIV','SPAN','STRONG','B','EM','I','U',
+      'UL','OL','LI','BLOCKQUOTE','H2','H3','H4','A','IMG','HR']);
+    function clean(node) {
+      if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
+      if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
+      const tag = node.tagName;
+      if (['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','FORM','SVG','MATH'].includes(tag)) {
+        return document.createDocumentFragment();
+      }
+      const el = allowed.has(tag) ? document.createElement(tag.toLowerCase()) : document.createDocumentFragment();
+      if (tag === 'IMG') {
+        const raw = node.getAttribute('data-src') || node.getAttribute('data-original') ||
+          node.getAttribute('data-lazy-src') || node.getAttribute('src');
+        const img = addImage(raw, node.getAttribute('alt') || '');
+        return img || document.createDocumentFragment();
+      }
+      if (tag === 'A' && el.nodeType === Node.ELEMENT_NODE) {
+        const href = node.getAttribute('href') || '';
+        const videoId = href.match(/^\/video\/(\d+)\/?$/);
+        const postId = href.match(/^\/(?:archives|posts)\/(\d+)\/?$/);
+        const target = videoId ? 'play.html?id=' + encodeURIComponent(videoId[1]) + '&ep=1'
+          : postId ? 'post.html?id=' + encodeURIComponent(postId[1])
+          : safeUrl(href);
+        if (target) {
+          el.setAttribute('href', target);
+          if (!videoId && !postId) { el.setAttribute('target','_blank'); el.setAttribute('rel','noopener noreferrer'); }
+        }
+      }
+      if (tag === 'BR' || tag === 'HR') return el;
+      for (const child of node.childNodes) el.appendChild(clean(child));
+      return el;
+    }
+    content.replaceChildren();
+    for (const child of parsed.body.childNodes) content.appendChild(clean(child));
+  }
+  function addVideo(raw) {
+    const url = safeUrl(mediaValue(raw));
+    if (!url || videoUrls.has(url)) return;
+    if (!/\.(m3u8|mp4|webm|ogg)(\?|$)/i.test(url)) return;
+    videoUrls.add(url);
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.className = 'post-video';
+    media.appendChild(video);
+    if (/\.m3u8(?:\?|$)/i.test(url) && window.Hls?.isSupported()) {
+      const hls = new Hls({ lowLatencyMode: false });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data?.fatal) status.textContent = '视频播放失败，请稍后重试。';
+      });
+    } else if (/\.m3u8(?:\?|$)/i.test(url) &&
+               !video.canPlayType('application/vnd.apple.mpegurl')) {
+      const note = document.createElement('p');
+      note.textContent = '当前浏览器不支持此 HLS 视频。';
+      media.appendChild(note);
+    } else video.src = url;
+  }
+  function findVideoStreams(payload) {
+    const data = payload?.data || payload || {};
+    const entries = [data.video_url, data.video, data.media_url, data.url,
+      data.stream, data.streams?.main, data.streams?.preview];
+    for (const group of [data.videos, data.sources, data.streams?.videos]) {
+      if (Array.isArray(group)) entries.push(...group);
+    }
+    for (const entry of entries) addVideo(entry);
+  }
+  async function loadPostPlayback() {
+    const endpoint = '/api/posts/' + id + '/playback';
+    try {
+      let payload;
+      try {
+        const result = await dxCall('playback', dxPacket('POST', endpoint, {}));
+        if (result.status !== 200) throw Error('Upstream HTTP ' + result.status);
+        payload = JSON.parse(result.body);
+      } catch (e) {
+        const response = await fetch(WORKER + '/api/post/' + encodeURIComponent(id) + '/playback');
+        if (!response.ok) throw e;
+        payload = await response.json();
+      }
+      if (payload.status !== 0 && !payload.error) findVideoStreams(payload);
+    } catch (e) {
+      console.info('[Chigua] No accessible post playback stream', e);
+    }
+  }
+
+  status.textContent = '正在读取文章…';
+  try {
+    const response = await readPost();
+    const post = response?.data?.post || response?.data?.item || response?.data ||
+      response?.post || response;
+    if (!post || typeof post !== 'object' || (!post.id && !post.title && !post.content)) {
       throw Error('文章数据不可用');
     }
-    title.textContent=cleanTitle(post.title || post.name || '吃瓜详情');
-    document.title=title.textContent+' · 黄果解析';
-    // Use textContent for untrusted third-party HTML/text.
-    content.textContent=String(post.content || post.description || post.summary || '').replace(/<[^>]*>/g,' ');
-    const images=[post.cover,...(Array.isArray(post.images)?post.images:[]),...(Array.isArray(post.pictures)?post.pictures:[])];
-    const seen=new Set();
-    for(const entry of images){
-      const u=typeof entry==='string'?entry:(entry?.url || entry?.src || '');
-      if(u && !seen.has(u)){seen.add(u);addImage(u);}
+    title.textContent = cleanTitle(post.title || post.name || '吃瓜详情');
+    document.title = title.textContent + ' · 黄果解析';
+    renderArticle(post.content || post.description || post.desc || post.summary || '');
+    const seen = new Set(imageJobs.map(i => i.dataset.src));
+    const outsideImages = [post.cover,
+      ...(Array.isArray(post.images) ? post.images : []),
+      ...(Array.isArray(post.pictures) ? post.pictures : [])];
+    for (const entry of outsideImages) {
+      const value = mediaValue(entry);
+      const url = safeUrl(value);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      const img = addImage(url, title.textContent);
+      if (img) media.appendChild(img);
     }
-    const videos=[post.video_url,post.video,post.media_url,...(Array.isArray(post.videos)?post.videos:[])];
-    for(const entry of videos){
-      const u=typeof entry==='string'?entry:(entry?.url || entry?.src || '');
-      addVideo(u);
+    renderImages();
+    findVideoStreams(post);
+    await loadPostPlayback();
+    status.textContent = '';
+    if (!content.textContent.trim() && !imageJobs.length && !videoUrls.size) {
+      status.textContent = '文章没有可显示的内容。';
     }
-    if(!content.textContent.trim()&&!media.children.length){
-      status.textContent='该文章没有可显示的公开媒体内容。';
-    }
-  }catch(e){
-    console.error('[Chigua] Post detail failed',id,e);
-    title.textContent='文章加载失败';
-    status.textContent='无法读取吃瓜文章详情，请稍后重试。';
+  } catch (e) {
+    console.error('[Chigua] Cannot load post', id, e);
+    title.textContent = '文章加载失败';
+    status.textContent = e.message || '无法读取文章详情。';
   }
 })();
 </script>
