@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>吃瓜详情 · 黄果解析</title>
+<link rel="stylesheet" href="style.css?v=20261113b">
+<style>
+.post-main{max-width:980px;margin:24px auto;padding:0 18px}
+.post-panel{background:var(--panel,#171717);padding:24px;border-radius:12px}
+.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.post-media{display:grid;gap:16px;margin:20px 0}
+.post-media img,.post-media video{display:block;max-width:100%;height:auto;border-radius:10px}
+.post-media video{width:100%;background:#000}
+.post-status{margin:12px 0}
+</style>
+</head>
+<body>
+<header class="topbar">
+<div class="brand"><a class="mark" href="index.html">黄</a><div><a class="home-link" href="index.html"><strong>黄果解析</strong></a><small>吃瓜详情</small></div></div>
+<nav class="top-nav"><a href="index.html">全部剧集</a><a href="ranks.html">排行榜</a><a href="topics.html">专辑专题</a><a class="active" href="chigua.html">黄果吃瓜</a></nav>
+</header>
+<main class="post-main">
+<a href="chigua.html">← 返回吃瓜列表</a>
+<section class="post-panel">
+<h1 id="post-title">加载中…</h1>
+<div id="post-status" class="post-status"></div>
+<div id="post-content" class="post-content"></div>
+<div id="post-media" class="post-media"></div>
+</section>
+</main>
+<script src="app.js?v=20261218-chigua"></script>
+<script>
+(async function(){
+  const id=new URLSearchParams(location.search).get('id');
+  const title=document.querySelector('#post-title');
+  const status=document.querySelector('#post-status');
+  const content=document.querySelector('#post-content');
+  const media=document.querySelector('#post-media');
+  if(!id || !/^\d+$/.test(id)){title.textContent='无效的文章 ID';return;}
+  function resolveUrl(value){
+    if(typeof value!=='string' || !value.trim()) return '';
+    try{
+      const u=new URL(value,SITE);
+      return ['https:','http:'].includes(u.protocol)?u.href:'';
+    }catch(e){return '';}
+  }
+  function addImage(value){
+    const url=resolveUrl(value);
+    if(!url)return;
+    // Covers on the source may be encrypted; use the shared image hydrator.
+    const wrap=document.createElement('div');
+    wrap.innerHTML=imgTag(url,title.textContent);
+    const img=wrap.firstElementChild;
+    if(img){media.appendChild(img);hydrateCovers(media);}
+  }
+  function addVideo(value){
+    const url=resolveUrl(value);
+    if(!url)return;
+    if(!/\.(mp4|webm|ogg)(\?|$)/i.test(url))return;
+    const video=document.createElement('video');
+    video.controls=true;video.playsInline=true;video.preload='metadata';
+    video.src=url;media.appendChild(video);
+  }
+  try{
+    // Posts and videos have different IDs and APIs. Do not use /videos/{id}.
+    const response=await api('/posts/'+encodeURIComponent(id));
+    const post=response?.data?.post || response?.data || response?.post || response;
+    if(!post || typeof post!=='object' || (!post.id && !post.title && !post.content)){
+      throw Error('文章数据不可用');
+    }
+    title.textContent=cleanTitle(post.title || post.name || '吃瓜详情');
+    document.title=title.textContent+' · 黄果解析';
+    // Use textContent for untrusted third-party HTML/text.
+    content.textContent=String(post.content || post.description || post.summary || '').replace(/<[^>]*>/g,' ');
+    const images=[post.cover,...(Array.isArray(post.images)?post.images:[]),...(Array.isArray(post.pictures)?post.pictures:[])];
+    const seen=new Set();
+    for(const entry of images){
+      const u=typeof entry==='string'?entry:(entry?.url || entry?.src || '');
+      if(u && !seen.has(u)){seen.add(u);addImage(u);}
+    }
+    const videos=[post.video_url,post.video,post.media_url,...(Array.isArray(post.videos)?post.videos:[])];
+    for(const entry of videos){
+      const u=typeof entry==='string'?entry:(entry?.url || entry?.src || '');
+      addVideo(u);
+    }
+    if(!content.textContent.trim()&&!media.children.length){
+      status.textContent='该文章没有可显示的公开媒体内容。';
+    }
+  }catch(e){
+    console.error('[Chigua] Post detail failed',id,e);
+    title.textContent='文章加载失败';
+    status.textContent='无法读取吃瓜文章详情，请稍后重试。';
+  }
+})();
+</script>
+</body>
+</html>
