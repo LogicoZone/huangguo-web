@@ -5,319 +5,374 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>吃瓜详情 · 黄果解析</title>
 <link rel="stylesheet" href="style.css?v=20261113b">
+<link rel="stylesheet" href="play.css?v=20261113b">
 <style>
-.post-content p{margin:0 0 1em}.post-content img{display:block;max-width:100%;height:auto;margin:12px auto;border-radius:8px}.post-content a{overflow-wrap:anywhere}.post-content blockquote{border-left:3px solid #777;padding-left:12px;margin:12px 0}
-.post-inline-video{margin:20px 0;min-height:130px;background:#080808;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:12px}
-.post-inline-video video{width:100%;max-height:70vh}.post-inline-status{color:#bbb;text-align:center}
-.post-main{max-width:980px;margin:24px auto;padding:0 18px}
-.post-panel{background:var(--panel,#171717);padding:24px;border-radius:12px}
-.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
-.post-media{display:grid;gap:16px;margin:20px 0}
-.post-media img,.post-media video{display:block;max-width:100%;height:auto;border-radius:10px}
-.post-media video{width:100%;background:#000}
-.post-status{margin:12px 0}
+.post-back{display:inline-block;margin-bottom:20px;color:var(--muted);text-decoration:none;font-size:13px}
+.post-player-box{position:relative;aspect-ratio:16/9;max-height:70vh;background:#000}
+.post-player-box video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
+.post-player-hint{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#bbb;pointer-events:none}
+.post-player-hint[hidden]{display:none}
+.post-main .info-grid{padding-top:30px}
+.post-main .info-col h1{overflow-wrap:anywhere}
+.post-tags{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.post-tags span{border:1px solid var(--line);padding:5px 9px;font-size:12px}
+.post-article{margin:22px 0 55px;border-top:1px solid var(--line);padding-top:20px}
+.post-article summary{cursor:pointer;font-weight:700;font-size:17px}
+.post-article-body{padding:18px 0;line-height:1.85;overflow-wrap:anywhere}
+.post-article-body p{margin:0 0 1em}
+.post-article-body img{display:block;max-width:100%;height:auto;margin:14px auto;border-radius:6px}
+.post-article-body h2{font-size:20px;margin:25px 0 12px}
+.post-article-body blockquote{border-left:3px solid #999;padding-left:14px}
+.post-article-body a{overflow-wrap:anywhere}
+.post-message{font-size:12px;min-height:26px;padding:8px 18px;color:var(--muted)}
+.post-message.bad{color:var(--red)}
+.post-main .episodes button.active{background:var(--ink);color:#fff}
+@media(max-width:860px){.post-main .info-grid{padding-bottom:14px}}
 </style>
 <script src="https://huangguo-parser.13681235735.workers.dev/hls.js" defer></script>
 </head>
-<body>
+<body class="play-body">
 <header class="topbar">
-<div class="brand"><a class="mark" href="index.html">黄</a><div><a class="home-link" href="index.html"><strong>黄果解析</strong></a><small>吃瓜详情</small></div></div>
-<nav class="top-nav"><a href="index.html">全部剧集</a><a href="ranks.html">排行榜</a><a href="topics.html">专辑专题</a><a class="active" href="chigua.html">黄果吃瓜</a></nav>
+  <div class="brand"><a class="mark" href="index.html">黄</a><div><a class="home-link" href="index.html"><strong>黄果解析</strong></a><small>吃瓜详情</small></div></div>
+  <nav class="top-nav"><a href="index.html">全部剧集</a><a href="ranks.html">排行榜</a><a href="topics.html">专辑专题</a><a class="active" href="chigua.html">黄果吃瓜</a></nav>
 </header>
-<main class="post-main">
-<a href="chigua.html">← 返回吃瓜列表</a>
-<section class="post-panel">
-<h1 id="post-title">加载中…</h1>
-<div id="post-status" class="post-status"></div>
-<div id="post-content" class="post-content"></div>
-<div id="post-media" class="post-media"></div>
-</section>
+<main class="play-main post-main">
+  <a class="post-back" href="chigua.html">← 返回吃瓜列表</a>
+  <section class="player-wrap">
+    <div class="post-player-box" id="post-player-box">
+      <video id="post-video" controls playsinline preload="none"></video>
+      <div class="post-player-hint" id="post-player-hint">选择下方集数开始播放</div>
+    </div>
+    <div class="player-bar">
+      <div class="player-title" id="player-title">加载中…</div>
+      <div class="player-actions">
+        <button id="post-prev" disabled>上一集</button>
+        <button id="post-next" disabled>下一集</button>
+      </div>
+    </div>
+    <div class="post-message" id="post-player-status" role="status"></div>
+  </section>
+  <section class="info-grid">
+    <aside class="poster-col">
+      <div class="poster" id="post-cover">黄果</div>
+      <div class="meta-list" id="post-meta"></div>
+    </aside>
+    <div class="info-col">
+      <span class="section-label">DETAIL · 吃瓜内容</span>
+      <h1 id="post-title">加载中…</h1>
+      <div class="post-tags" id="post-tags"></div>
+      <p class="desc" id="post-description"></p>
+      <div class="ep-block">
+        <div class="ep-head"><span class="section-label">EPISODES · 选集</span><span id="post-episode-count"></span></div>
+        <div class="episodes" id="post-episodes"></div>
+      </div>
+    </div>
+  </section>
+  <details class="post-article" id="post-article">
+    <summary>阅读完整图文内容（展开后加载图片）</summary>
+    <div class="post-article-body" id="post-article-body"></div>
+  </details>
 </main>
-<script src="app.js?v=20261218-post-inline-video"></script>
+<footer>内容来自公开站点，仅作技术演示。请遵守当地法律法规与版权规则。</footer>
+<script src="app.js?v=20261218-post-single-player"></script>
 <script>
 (async function () {
-  // This page is intentionally independent of play.html and the regular
-  // drama playback flow. The generic api() adapter is not used for posts.
+  // Post functionality is self-contained: no changes to normal play.html.
   const id = new URLSearchParams(location.search).get('id');
-  const title = document.querySelector('#post-title');
-  const status = document.querySelector('#post-status');
-  const content = document.querySelector('#post-content');
-  const media = document.querySelector('#post-media');
+  const el = (s) => document.querySelector(s);
+  const title = el('#post-title');
+  const video = el('#post-video');
+  const playerHint = el('#post-player-hint');
+  const playerStatus = el('#post-player-status');
+  const playerTitle = el('#player-title');
+  const buttons = el('#post-episodes');
+  const prev = el('#post-prev');
+  const next = el('#post-next');
+  const article = el('#post-article');
+  const articleBody = el('#post-article-body');
+  const episodes = [];
+  let selected = -1;
+  let streamPlayer = null;
+  let requestVersion = 0;
+  let cachedPlayback = null;
+  let artwork = null;
+
   if (!id || !/^\d+$/.test(id)) {
     title.textContent = '无效的文章 ID';
+    playerStatus.textContent = '请从吃瓜列表选择内容。';
     return;
   }
 
-  const postEndpoint = '/api/posts/' + id;
-  const workerEndpoint = WORKER + '/api/post/' + encodeURIComponent(id);
-  const imageJobs = [];
-  const videoUrls = new Set();
-  const videoSlots = new Map();
-
-  function safeUrl(raw) {
-    if (typeof raw !== 'string' || !raw.trim()) return '';
+  function showStatus(text, bad) {
+    playerStatus.textContent = text || '';
+    playerStatus.classList.toggle('bad', !!bad);
+  }
+  function safeUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
     try {
-      const u = new URL(raw.trim(), SITE);
+      const u = new URL(value.trim(), SITE);
       return /^https?:$/.test(u.protocol) ? u.href : '';
     } catch (_) { return ''; }
   }
-  function mediaValue(entry) {
-    if (typeof entry === 'string') return entry;
-    if (!entry || typeof entry !== 'object') return '';
-    return entry.url || entry.src || entry.video_url || entry.play_url || entry.playUrl || '';
-  }
-  async function readPost() {
-    let directError = null;
-    try {
-      const result = await dxCall('dynamic', dxPacket('GET', postEndpoint));
-      if (result.status !== 200) throw Error('Upstream HTTP ' + result.status);
-      const parsed = JSON.parse(result.body);
-      if (parsed.status === 0) throw Error(parsed.msg || '文章不存在');
-      return parsed;
-    } catch (e) {
-      directError = e;
-      console.warn('[Chigua] Direct dynamic endpoint unavailable; trying Worker', e);
+  function firstStream(value) {
+    if (typeof value === 'string') {
+      const u = safeUrl(value);
+      return /\.(m3u8|mp4|webm|ogg)(\?|$)/i.test(u) ? u : '';
     }
-    // Some upstream deployments also expose a plain read-only GET. Try it
-    // before the Worker, since a Worker code commit does not deploy Cloudflare.
-    try {
-      const response = await fetch(SITE + postEndpoint, { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw Error('Direct HTTP ' + response.status);
-      const parsed = await response.json();
-      if (parsed.error || parsed.status === 0) throw Error(parsed.error || parsed.msg || '文章不存在');
-      return parsed;
-    } catch (e) {
-      console.info('[Chigua] Plain GET unavailable; trying Worker', e);
+    if (!value || typeof value !== 'object') return '';
+    const candidates = [value.streams?.main, value.streams?.preview,
+      value.main, value.preview, value.video_url, value.play_url,
+      value.playUrl, value.url, value.src, value.stream, value.playback_url,
+      value.playbackUrl, value.hls, value.m3u8, value.mp4, value.video?.url];
+    for (const c of candidates) {
+      const url = firstStream(c);
+      if (url) return url;
     }
+    return '';
+  }
+  function playlist(payload) {
+    const data = payload?.data || payload || {};
+    const videos = Array.isArray(data.videos) ? data.videos
+      : Array.isArray(data.items) ? data.items
+      : Array.isArray(data.streams) ? data.streams : [];
+    return { data, videos };
+  }
+  async function fetchPost() {
+    // Prefer the already-deployed Worker endpoint; try direct encrypted API
+    // only if the Worker is temporarily unavailable.
     try {
-      const response = await fetch(workerEndpoint, { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw Error('Worker HTTP ' + response.status);
-      const parsed = await response.json();
-      if (parsed.error || parsed.status === 0) throw Error(parsed.error || parsed.msg || '文章不存在');
-      return parsed;
-    } catch (e) {
-      throw Error('文章接口不可用（直连：' + (directError?.message || '失败') +
-        '；Worker：' + e.message + '）。');
+      const res = await fetch(WORKER + '/api/post/' + id);
+      if (!res.ok) throw Error('Worker HTTP ' + res.status);
+      const payload = await res.json();
+      if (payload.error || payload.status === 0) throw Error(payload.error || payload.msg || '文章不可用');
+      return payload;
+    } catch (workerError) {
+      console.warn('[Chigua] Worker detail unavailable', workerError);
+      const response = await dxCall('dynamic', dxPacket('GET', '/api/posts/' + id));
+      if (response.status !== 200) throw Error('文章接口返回 ' + response.status);
+      const payload = JSON.parse(response.body);
+      if (payload.status === 0) throw Error(payload.msg || '文章不存在');
+      return payload;
     }
   }
-  function addImage(raw, alt) {
-    const url = safeUrl(raw);
-    if (!url) return;
-    const img = document.createElement('img');
-    img.alt = alt || '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    // Never set src to the encrypted original URL: it cannot be displayed.
-    img.dataset.src = url;
-    imageJobs.push(img);
-    return img;
+  async function fetchPlayback() {
+    if (cachedPlayback) return cachedPlayback;
+    let payload;
+    try {
+      const res = await fetch(WORKER + '/api/post/' + id + '/playback');
+      if (!res.ok) throw Error('Worker HTTP ' + res.status);
+      payload = await res.json();
+      if (payload.error || payload.status === 0) throw Error(payload.error || payload.msg || '无可播放视频');
+    } catch (workerError) {
+      console.warn('[Chigua] Worker playback unavailable', workerError);
+      const response = await dxCall('playback', dxPacket('POST', '/api/posts/' + id + '/playback', {}));
+      if (response.status !== 200) throw Error('播放接口返回 ' + response.status);
+      payload = JSON.parse(response.body);
+      if (payload.status === 0) throw Error(payload.msg || '无可播放视频');
+    }
+    cachedPlayback = payload;
+    return payload;
   }
-  async function renderImages() {
-    const unique = new Map();
-    for (const img of imageJobs) {
-      const url = img.dataset.src;
-      if (!url) continue;
-      let task = unique.get(url);
-      if (!task) {
-        task = decryptCover(url);
-        unique.set(url, task);
+  function stopVideo() {
+    video.pause();
+    if (streamPlayer) { streamPlayer.destroy(); streamPlayer = null; }
+    video.removeAttribute('src');
+    video.load();
+  }
+  function setStream(url) {
+    if (/\.m3u8(?:\?|$)/i.test(url)) {
+      if (window.Hls?.isSupported()) {
+        streamPlayer = new window.Hls({ lowLatencyMode: false });
+        streamPlayer.loadSource(url);
+        streamPlayer.attachMedia(video);
+        streamPlayer.on(window.Hls.Events.ERROR, (_event, data) => {
+          if (data?.fatal) showStatus('视频播放失败：' + (data.details || '未知错误'), true);
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url;
+      } else {
+        throw Error('当前浏览器不支持 HLS 播放');
       }
-      task.then((decoded) => {
-        if (decoded) img.src = decoded;
-        else {
-          img.alt = img.alt || '图片暂时无法读取';
-          img.style.display = 'none';
-        }
-      }).catch((e) => console.warn('[Chigua] Image decoding failed', e));
+    } else video.src = url;
+  }
+  function currentEpisodeFromUrl() {
+    const num = Number(new URLSearchParams(location.search).get('ep'));
+    return Number.isInteger(num) && num > 0 ? num : 1;
+  }
+  function renderSelection() {
+    buttons.replaceChildren();
+    episodes.forEach((ep, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = ep.title || ('第' + (i + 1) + '集');
+      b.dataset.index = String(i);
+      b.onclick = () => selectEpisode(i);
+      buttons.appendChild(b);
+    });
+    el('#post-episode-count').textContent = episodes.length ? episodes.length + ' 集' : '无视频';
+    updateSelection();
+  }
+  function updateSelection() {
+    buttons.querySelectorAll('button').forEach((b, i) => {
+      const active = i === selected;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    prev.disabled = selected <= 0;
+    next.disabled = selected < 0 || selected >= episodes.length - 1;
+    playerTitle.textContent = (title.textContent || '吃瓜内容') +
+      (selected < 0 ? '' : ' · ' + (episodes[selected]?.title || '第' + (selected + 1) + '集'));
+  }
+  async function selectEpisode(index) {
+    if (index < 0 || index >= episodes.length) return;
+    const version = ++requestVersion;
+    selected = index;
+    updateSelection();
+    stopVideo(); // Never keep multiple streams or players in memory.
+    playerHint.hidden = false;
+    playerHint.textContent = '正在解析' + (episodes[index].title || ('第' + (index + 1) + '集')) + '…';
+    showStatus('正在读取当前集播放地址…');
+    const url = new URL(location.href);
+    url.searchParams.set('ep', String(index + 1));
+    history.replaceState(null, '', url);
+    try {
+      const data = playlist(await fetchPlayback());
+      if (version !== requestVersion) return;
+      const ep = episodes[index];
+      const matching = data.videos.find((record, i) => {
+        const v = Number(record?.video_index ?? record?.videoIndex ?? record?.index);
+        return (Number.isInteger(v) && v >= 0 ? v : i) === ep.index;
+      });
+      const source = firstStream(matching) || (data.videos.length === 1 ? firstStream(data.videos[0]) : '') ||
+        (index === 0 ? firstStream(data.data) : '');
+      if (!source) throw Error('当前集没有可用播放地址');
+      if (version !== requestVersion) return;
+      setStream(source);
+      playerHint.hidden = true;
+      showStatus('已选择 ' + (ep.title || '第' + (index + 1) + '集') + ' · 点击播放');
+    } catch (err) {
+      if (version !== requestVersion) return;
+      playerHint.textContent = '当前集暂时无法播放';
+      showStatus(err.message || '获取播放地址失败', true);
     }
   }
-  function renderArticle(html) {
+  prev.onclick = () => selectEpisode(selected - 1);
+  next.onclick = () => selectEpisode(selected + 1);
+
+  function decodeArticle(html) {
     const parsed = new DOMParser().parseFromString(String(html || ''), 'text/html');
-    const allowed = new Set(['P','BR','DIV','SPAN','STRONG','B','EM','I','U',
+    const allowed = new Set(['P','DIV','SPAN','STRONG','B','EM','I','U','BR',
       'UL','OL','LI','BLOCKQUOTE','H2','H3','H4','A','IMG','HR']);
-    function clean(node) {
+    const imageJobs = [];
+    function sanitize(node) {
       if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
       if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
       const tag = node.tagName;
       if (['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','FORM','SVG','MATH'].includes(tag)) {
         return document.createDocumentFragment();
       }
-      const el = allowed.has(tag) ? document.createElement(tag.toLowerCase()) : document.createDocumentFragment();
-      // Upstream article embeds video players as <div class="post-video-player"
-      // data-video-index="0">. Keep their positions in the article; all other
-      // third-party class names and attributes remain discarded.
       if (tag === 'DIV' && node.classList.contains('post-video-player')) {
         const index = Number(node.getAttribute('data-video-index'));
-        if (Number.isInteger(index) && index >= 0 && index < 100) {
-          const slot = document.createElement('div');
-          slot.className = 'post-inline-video';
-          slot.dataset.videoIndex = String(index);
-          const note = document.createElement('p');
-          note.className = 'post-inline-status';
-          note.textContent = '正在解析嵌入视频…';
-          slot.appendChild(note);
-          videoSlots.set(index, slot);
-          return slot;
+        if (Number.isInteger(index) && index >= 0 && index < 100 && !episodes.some(ep => ep.index === index)) {
+          const prevHeading = node.previousElementSibling;
+          const label = /^H[2-4]$/.test(prevHeading?.tagName || '') ?
+            prevHeading.textContent.trim() : '';
+          episodes.push({ index, title: label || '第' + (index + 1) + '集' });
         }
+        return document.createDocumentFragment(); // Do not embed players in article.
       }
       if (tag === 'IMG') {
         const raw = node.getAttribute('data-src') || node.getAttribute('data-original') ||
           node.getAttribute('data-lazy-src') || node.getAttribute('src');
-        const img = addImage(raw, node.getAttribute('alt') || '');
-        return img || document.createDocumentFragment();
+        const u = safeUrl(raw);
+        if (!u) return document.createDocumentFragment();
+        const img = document.createElement('img');
+        img.alt = node.getAttribute('alt') || '';
+        img.loading = 'lazy';
+        img.dataset.src = u;
+        imageJobs.push(img);
+        return img;
       }
+      const el = allowed.has(tag) ? document.createElement(tag.toLowerCase()) : document.createDocumentFragment();
       if (tag === 'A' && el.nodeType === Node.ELEMENT_NODE) {
         const href = node.getAttribute('href') || '';
-        const videoId = href.match(/^\/video\/(\d+)\/?$/);
-        const postId = href.match(/^\/(?:archives|posts)\/(\d+)\/?$/);
-        const target = videoId ? 'play.html?id=' + encodeURIComponent(videoId[1]) + '&ep=1'
-          : postId ? 'post.html?id=' + encodeURIComponent(postId[1])
-          : safeUrl(href);
+        const video = href.match(/^\/video\/(\d+)\/?$/);
+        const post = href.match(/^\/(?:posts|archives)\/(\d+)\/?$/);
+        const target = video ? 'play.html?id=' + video[1] + '&ep=1'
+          : post ? 'post.html?id=' + post[1] : safeUrl(href);
         if (target) {
-          el.setAttribute('href', target);
-          if (!videoId && !postId) { el.setAttribute('target','_blank'); el.setAttribute('rel','noopener noreferrer'); }
+          el.href = target;
+          if (!video && !post) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
         }
       }
       if (tag === 'BR' || tag === 'HR') return el;
-      for (const child of node.childNodes) el.appendChild(clean(child));
+      node.childNodes.forEach(child => el.appendChild(sanitize(child)));
       return el;
     }
-    content.replaceChildren();
-    for (const child of parsed.body.childNodes) content.appendChild(clean(child));
-  }
-  function streamUrl(record) {
-    if (typeof record === 'string') return safeUrl(record);
-    if (!record || typeof record !== 'object') return '';
-    const sources = [record.streams?.main, record.streams?.preview,
-      record.main, record.preview, record.video_url, record.play_url,
-      record.playUrl, record.url, record.src, record.stream,
-      record.playback_url, record.playbackUrl, record.hls,
-      record.m3u8, record.mp4, record.video?.url];
-    for (const value of sources) {
-      const url = safeUrl(value);
-      if (url && /\.(m3u8|mp4|webm|ogg)(\?|$)/i.test(url)) return url;
-    }
-    return '';
-  }
-  function addVideo(record, slot) {
-    const url = streamUrl(record);
-    if (!url) return false;
-    if (videoUrls.has(url)) return true;
-    videoUrls.add(url);
-    const video = document.createElement('video');
-    video.controls = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.className = 'post-video';
-    if (slot) {
-      slot.replaceChildren(video);
-    } else {
-      media.appendChild(video);
-    }
-    if (/\.m3u8(?:\?|$)/i.test(url) && window.Hls?.isSupported()) {
-      const hls = new Hls({ lowLatencyMode: false });
-      hls.loadSource(url);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data?.fatal) {
-          const msg = document.createElement('p');
-          msg.textContent = '此视频播放失败，请稍后重试。';
-          video.after(msg);
-        }
+    const fragment = document.createDocumentFragment();
+    parsed.body.childNodes.forEach(node => fragment.appendChild(sanitize(node)));
+    articleBody.replaceChildren(fragment);
+    // Article images load only when the reader expands the article.
+    let hydrated = false;
+    article.addEventListener('toggle', () => {
+      if (!article.open || hydrated) return;
+      hydrated = true;
+      imageJobs.forEach(async img => {
+        const url = await decryptCover(img.dataset.src);
+        if (url) img.src = url;
+        else img.alt = '图片暂时无法读取';
       });
-    } else if (/\.m3u8(?:\?|$)/i.test(url) &&
-               !video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.remove();
-      const note = document.createElement('p');
-      note.textContent = '当前浏览器不支持此 HLS 视频。';
-      (slot || media).appendChild(note);
-    } else {
-      video.src = url;
-    }
-    return true;
-  }
-  function findVideoStreams(payload) {
-    const data = payload?.data || payload || {};
-    // The playback endpoint associates video entries with article embeds by
-    // zero-based data-video-index. Preserve the authored display order.
-    const items = Array.isArray(data.videos) ? data.videos :
-      Array.isArray(data.items) ? data.items : [];
-    items.forEach((entry, i) => {
-      const explicit = Number(entry?.video_index ?? entry?.videoIndex ?? entry?.index);
-      const index = Number.isInteger(explicit) && explicit >= 0 ? explicit : i;
-      addVideo(entry, videoSlots.get(index) || null);
     });
-    const streams = Array.isArray(data.streams) ? data.streams : [];
-    streams.forEach((entry, i) => addVideo(entry, videoSlots.get(i) || null));
-    if (!items.length && !streams.length) {
-      // Single-stream responses are permitted too.
-      addVideo(data, videoSlots.get(0) || null);
-    }
-  }
-  async function loadPostPlayback() {
-    if (!videoSlots.size) return;
-    const endpoint = '/api/posts/' + id + '/playback';
-    try {
-      let payload;
-      try {
-        const result = await dxCall('playback', dxPacket('POST', endpoint, {}));
-        if (result.status !== 200) throw Error('Upstream HTTP ' + result.status);
-        payload = JSON.parse(result.body);
-        if (payload.status === 0) throw Error(payload.msg || 'Video unavailable');
-      } catch (e) {
-        const response = await fetch(WORKER + '/api/post/' + encodeURIComponent(id) + '/playback');
-        if (!response.ok) throw e;
-        payload = await response.json();
-      }
-      if (payload.status !== 0 && !payload.error) findVideoStreams(payload);
-    } catch (e) {
-      console.warn('[Chigua] Post playback unavailable', e);
-    }
-    for (const slot of videoSlots.values()) {
-      if (!slot.querySelector('video')) {
-        const label = slot.querySelector('.post-inline-status');
-        if (label) label.textContent = '此处的嵌入视频暂时无法播放。';
-      }
-    }
+    episodes.sort((a, b) => a.index - b.index);
+    artwork = imageJobs;
   }
 
-  status.textContent = '正在读取文章…';
+  showStatus('正在读取文章信息…');
   try {
-    const response = await readPost();
-    const post = response?.data?.post || response?.data?.item || response?.data ||
-      response?.post || response;
+    const payload = await fetchPost();
+    const post = payload?.data?.post || payload?.data?.item || payload?.data ||
+      payload?.post || payload;
     if (!post || typeof post !== 'object' || (!post.id && !post.title && !post.content)) {
-      throw Error('文章数据不可用');
+      throw Error('文章详情为空');
     }
     title.textContent = cleanTitle(post.title || post.name || '吃瓜详情');
     document.title = title.textContent + ' · 黄果解析';
-    renderArticle(post.content || post.description || post.desc || post.summary || '');
-    const seen = new Set(imageJobs.map(i => i.dataset.src));
-    const outsideImages = [post.cover,
-      ...(Array.isArray(post.images) ? post.images : []),
-      ...(Array.isArray(post.pictures) ? post.pictures : [])];
-    for (const entry of outsideImages) {
-      const value = mediaValue(entry);
-      const url = safeUrl(value);
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
-      const img = addImage(url, title.textContent);
-      if (img) media.appendChild(img);
+    el('#post-description').textContent = post.desc || post.description || '';
+    (Array.isArray(post.tags) ? post.tags : []).slice(0, 12).forEach(tag => {
+      const badge = document.createElement('span');
+      badge.textContent = String(tag);
+      el('#post-tags').appendChild(badge);
+    });
+    const meta = [
+      ['作者', post.author?.name || '-'],
+      ['发布时间', post.publish_time || post.created_at || '-'],
+      ['浏览', Number(post.counts?.hot || 0).toLocaleString()],
+      ['评论', String(post.counts?.comment ?? '-')],
+      ['点赞', String(post.counts?.like ?? '-')],
+    ];
+    meta.forEach(([key, value]) => {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      const val = document.createElement('b');
+      label.textContent = key; val.textContent = value;
+      row.append(label, val); el('#post-meta').appendChild(row);
+    });
+    // Only the cover image is loaded initially, like play.html.
+    if (safeUrl(post.cover)) {
+      el('#post-cover').innerHTML = imgTag(post.cover, title.textContent);
+      hydrateCovers(el('#post-cover'));
     }
-    renderImages();
-    if (videoSlots.size) {
-      await loadPostPlayback();
+    decodeArticle(post.content || '');
+    renderSelection();
+    if (episodes.length) {
+      showStatus('共 ' + episodes.length + ' 集。选择一集后才会请求播放地址。');
     } else {
-      findVideoStreams(post);
+      showStatus('此内容没有可识别的嵌入视频，可展开阅读完整图文。');
     }
-    status.textContent = '';
-    if (!content.textContent.trim() && !imageJobs.length && !videoUrls.size) {
-      status.textContent = '文章没有可显示的内容。';
-    }
-  } catch (e) {
-    console.error('[Chigua] Cannot load post', id, e);
-    title.textContent = '文章加载失败';
-    status.textContent = e.message || '无法读取文章详情。';
+  } catch (err) {
+    console.error('[Chigua] Detail load failed', id, err);
+    title.textContent = '内容加载失败';
+    showStatus(err.message || '无法读取文章详情', true);
   }
 })();
 </script>
