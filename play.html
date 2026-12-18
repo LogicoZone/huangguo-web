@@ -216,6 +216,10 @@ async function loadEpisode(ep,push){
   DATA.ep=String(ep);
   markActive(DATA.ep);
   if(push){const u=new URL(location.href);u.searchParams.set('id',DATA.id);u.searchParams.set('ep',DATA.ep);history.replaceState(null,'',u)}
+  $('#player-loading').onclick=null;
+  $('#player-loading').style.pointerEvents='';
+  $('#player-loading').style.cursor='';
+  $('#player-loading').textContent='正在加载播放器…';
   setPlayerStatus('正在解析第'+DATA.ep+'集…');
   setWarn('');
   $('#player-loading').style.display='';
@@ -229,8 +233,14 @@ async function loadEpisode(ep,push){
     setPlayerStatus(parts.join(' · '));
     playStream(d.url, d.proxy || null, false);
   }catch(e){
-    setPlayerStatus('播放地址解析失败，请换一集重试','bad');
-    $('#player-loading').textContent='解析失败';
+    // Surface the actual failure rather than masking every error as 解析失败.
+    const detail=String(e && e.message || e || '未知错误');
+    console.error('[Player] Playback resolution failed', {id: DATA.id, ep: DATA.ep, error:e});
+    setPlayerStatus('播放地址解析失败：'+detail,'bad');
+    $('#player-loading').textContent='解析失败 · 点击重试';
+    $('#player-loading').style.pointerEvents='auto';
+    $('#player-loading').style.cursor='pointer';
+    $('#player-loading').onclick=()=>loadEpisode(DATA.ep,false);
   }
 }
 
