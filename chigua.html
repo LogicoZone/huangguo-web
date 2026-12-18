@@ -39,7 +39,7 @@
 
 <footer>内容来自公开站点，仅作技术演示。请遵守当地法律法规与版权规则。</footer>
 
-<script src="app.js?v=20261113b"></script>
+<script src="app.js?v=20261218-chigua"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const STATE = { cate: 'all', page: 0, pages: 1, total: 0, loading: false };
@@ -60,7 +60,13 @@ async function loadPage(reset) {
     STATE.total = d.total || list.length;
     if (reset) grid.innerHTML = '';
     grid.insertAdjacentHTML('beforeend', gridHtml(list));
-    bindCards(grid);
+    // Chigua entries are posts, not /videos/{id}; route to post detail.
+    grid.querySelectorAll('.card').forEach(card => {
+      card.onclick = () => {
+        const id = card.dataset.id;
+        if (id && id !== 'undefined') location.href = 'post.html?id=' + encodeURIComponent(id);
+      };
+    });
     setStatus($('#status'), `已显示 ${grid.querySelectorAll('.card').length} 条 · 第 ${STATE.page}/${STATE.pages} 页`);
     $('#load-more').innerHTML = STATE.page >= STATE.pages ? '<div class="done">已加载全部内容</div>' : '<button id="more">加载更多（50 条）</button>';
     const more = $('#more');
