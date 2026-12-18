@@ -117,7 +117,7 @@ function translatePath(path) {
 }
 
 // Worker 的返回格式与源站不同，这里把源站原始响应包成页面期望的形状。
-// 页面读的是 {list:[...], total, page}，源站给的是 {data:{items, pagination}}。
+// 页面读的是 {list:[...], total, page, pagecount}，源站给的是 {data:{items, pagination}}。
 function shapeResponse(path, raw) {
   const p = path.split('?')[0];
   if (p === '/' || p === '/categories') return raw;
@@ -126,9 +126,21 @@ function shapeResponse(path, raw) {
   // 详情：包成 list
   if (/^\/detail\//.test(p)) return { list: [fromItem(d)], total: 1 };
   // 分类 / 搜索 / 榜单：items -> list
-  if (d.items) {
+  if (Array.isArray(d.items)) {
     const pg = d.pagination || {};
-    return { list: d.items.map(fromItem), total: pg.total || 0, page: pg.page || 1 };
+    const requestedSize = Number(new URLSearchParams(path.split('?')[1] || '').get('size')) || PAGE_SIZE;
+    const size = Number(pg.page_size || pg.pageSize || pg.size) || requestedSize;
+    const page = Number(pg.page) || 1;
+    const total = Number(pg.total) || 0;
+    const explicitPagecount = Number(pg.total_pages || pg.totalPages || pg.pagecount || pg.page_count);
+    // Some endpoints omit the page count. Use total/size where possible,
+    // otherwise continue while the response contains a full page of items.
+    const pagecount = explicitPagecount > 0
+      ? explicitPagecount
+      : total > 0
+        ? Math.max(page, Math.ceil(total / size))
+        : page + (d.items.length >= size ? 1 : 0);
+    return { list: d.items.map(fromItem), total, page, pagecount, hasMore: page < pagecount };
   }
   if (d.id) return { list: [fromItem(d)], total: 1 };
   return raw;
