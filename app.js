@@ -334,26 +334,28 @@ async function getCategory(tid, sort, page, size) {
 }
 
 async function getDetail(id) {
-  // Use the source's detailed response instead of the generic /detail adapter,
-  // which intentionally maps away episode information.
-  const d = await api('/videos/' + encodeURIComponent(id));
-  const it = (d && d.data) || {};
-  if (!it.id) throw Error('详情为空');
-  const item = fromItem(it);
-  const availableCount = Number(it.episode_count) || Number(it.total_episodes) || 0;
-  const sourceEpisodes = Array.isArray(it.episodes) ? it.episodes : [];
+  // Use /detail so shapeResponse translates /videos/{id} AND normalizes
+  // the result into {list:[...]}. Requesting /videos/{id} directly through
+  // api() returns a normalized list, not raw.data, which broke the player.
+  const d = await api('/detail/' + encodeURIComponent(id));
+  const item = d && Array.isArray(d.list) ? d.list[0] : null;
+  if (!item) throw Error('详情为空');
+
+  const sourceEpisodes = Array.isArray(item.episodes) ? item.episodes : [];
   let episodes = sourceEpisodes.map((entry, index) => {
     const ep = entry && typeof entry === 'object'
       ? (entry.ep || entry.episode || entry.number || entry.episode_number || index + 1)
       : (Number(entry) || index + 1);
     return { ep: String(ep), title: entry && typeof entry === 'object' ? (entry.title || entry.name || '') : '' };
   });
-  // Some detail endpoints only return an episode count, not individual entries.
+
+  // The normalized detail may only include counts, rather than episodes.
   if (!episodes.length) {
+    const availableCount = Number(item.episode_count) || Number(item.total_episodes) || 0;
     const count = Number.isFinite(availableCount) ? Math.min(1000, Math.max(0, Math.floor(availableCount))) : 0;
     episodes = Array.from({ length: count }, (_, i) => ({ ep: String(i + 1) }));
   }
-  return { item, episodes, raw: it };
+  return { item, episodes };
 }
 
 async function getTopics() {
