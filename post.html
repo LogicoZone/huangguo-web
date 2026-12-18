@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="style.css?v=20261113b">
 <style>
 .post-content p{margin:0 0 1em}.post-content img{display:block;max-width:100%;height:auto;margin:12px auto;border-radius:8px}.post-content a{overflow-wrap:anywhere}.post-content blockquote{border-left:3px solid #777;padding-left:12px;margin:12px 0}
+.post-inline-video{margin:20px 0;min-height:130px;background:#080808;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:12px}
+.post-inline-video video{width:100%;max-height:70vh}.post-inline-status{color:#bbb;text-align:center}
 .post-main{max-width:980px;margin:24px auto;padding:0 18px}
 .post-panel{background:var(--panel,#171717);padding:24px;border-radius:12px}
 .post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
@@ -31,7 +33,7 @@
 <div id="post-media" class="post-media"></div>
 </section>
 </main>
-<script src="app.js?v=20261218-post-detail-fix"></script>
+<script src="app.js?v=20261218-post-inline-video"></script>
 <script>
 (async function () {
   // This page is intentionally independent of play.html and the regular
@@ -50,6 +52,7 @@
   const workerEndpoint = WORKER + '/api/post/' + encodeURIComponent(id);
   const imageJobs = [];
   const videoUrls = new Set();
+  const videoSlots = new Map();
 
   function safeUrl(raw) {
     if (typeof raw !== 'string' || !raw.trim()) return '';
@@ -140,6 +143,23 @@
         return document.createDocumentFragment();
       }
       const el = allowed.has(tag) ? document.createElement(tag.toLowerCase()) : document.createDocumentFragment();
+      // Upstream article embeds video players as <div class="post-video-player"
+      // data-video-index="0">. Keep their positions in the article; all other
+      // third-party class names and attributes remain discarded.
+      if (tag === 'DIV' && node.classList.contains('post-video-player')) {
+        const index = Number(node.getAttribute('data-video-index'));
+        if (Number.isInteger(index) && index >= 0 && index < 100) {
+          const slot = document.createElement('div');
+          slot.className = 'post-inline-video';
+          slot.dataset.videoIndex = String(index);
+          const note = document.createElement('p');
+          note.className = 'post-inline-status';
+          note.textContent = '正在解析嵌入视频…';
+          slot.appendChild(note);
+          videoSlots.set(index, slot);
+          return slot;
+        }
+      }
       if (tag === 'IMG') {
         const raw = node.getAttribute('data-src') || node.getAttribute('data-original') ||
           node.getAttribute('data-lazy-src') || node.getAttribute('src');
@@ -165,41 +185,77 @@
     content.replaceChildren();
     for (const child of parsed.body.childNodes) content.appendChild(clean(child));
   }
-  function addVideo(raw) {
-    const url = safeUrl(mediaValue(raw));
-    if (!url || videoUrls.has(url)) return;
-    if (!/\.(m3u8|mp4|webm|ogg)(\?|$)/i.test(url)) return;
+  function streamUrl(record) {
+    if (typeof record === 'string') return safeUrl(record);
+    if (!record || typeof record !== 'object') return '';
+    const sources = [record.streams?.main, record.streams?.preview,
+      record.main, record.preview, record.video_url, record.play_url,
+      record.playUrl, record.url, record.src, record.stream,
+      record.playback_url, record.playbackUrl, record.hls,
+      record.m3u8, record.mp4, record.video?.url];
+    for (const value of sources) {
+      const url = safeUrl(value);
+      if (url && /\.(m3u8|mp4|webm|ogg)(\?|$)/i.test(url)) return url;
+    }
+    return '';
+  }
+  function addVideo(record, slot) {
+    const url = streamUrl(record);
+    if (!url) return false;
+    if (videoUrls.has(url)) return true;
     videoUrls.add(url);
     const video = document.createElement('video');
     video.controls = true;
     video.playsInline = true;
     video.preload = 'metadata';
     video.className = 'post-video';
-    media.appendChild(video);
+    if (slot) {
+      slot.replaceChildren(video);
+    } else {
+      media.appendChild(video);
+    }
     if (/\.m3u8(?:\?|$)/i.test(url) && window.Hls?.isSupported()) {
       const hls = new Hls({ lowLatencyMode: false });
       hls.loadSource(url);
       hls.attachMedia(video);
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data?.fatal) status.textContent = '视频播放失败，请稍后重试。';
+        if (data?.fatal) {
+          const msg = document.createElement('p');
+          msg.textContent = '此视频播放失败，请稍后重试。';
+          video.after(msg);
+        }
       });
     } else if (/\.m3u8(?:\?|$)/i.test(url) &&
                !video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.remove();
       const note = document.createElement('p');
       note.textContent = '当前浏览器不支持此 HLS 视频。';
-      media.appendChild(note);
-    } else video.src = url;
+      (slot || media).appendChild(note);
+    } else {
+      video.src = url;
+    }
+    return true;
   }
   function findVideoStreams(payload) {
     const data = payload?.data || payload || {};
-    const entries = [data.video_url, data.video, data.media_url, data.url,
-      data.stream, data.streams?.main, data.streams?.preview];
-    for (const group of [data.videos, data.sources, data.streams?.videos]) {
-      if (Array.isArray(group)) entries.push(...group);
+    // The playback endpoint associates video entries with article embeds by
+    // zero-based data-video-index. Preserve the authored display order.
+    const items = Array.isArray(data.videos) ? data.videos :
+      Array.isArray(data.items) ? data.items : [];
+    items.forEach((entry, i) => {
+      const explicit = Number(entry?.video_index ?? entry?.videoIndex ?? entry?.index);
+      const index = Number.isInteger(explicit) && explicit >= 0 ? explicit : i;
+      addVideo(entry, videoSlots.get(index) || null);
+    });
+    const streams = Array.isArray(data.streams) ? data.streams : [];
+    streams.forEach((entry, i) => addVideo(entry, videoSlots.get(i) || null));
+    if (!items.length && !streams.length) {
+      // Single-stream responses are permitted too.
+      addVideo(data, videoSlots.get(0) || null);
     }
-    for (const entry of entries) addVideo(entry);
   }
   async function loadPostPlayback() {
+    if (!videoSlots.size) return;
     const endpoint = '/api/posts/' + id + '/playback';
     try {
       let payload;
@@ -207,6 +263,7 @@
         const result = await dxCall('playback', dxPacket('POST', endpoint, {}));
         if (result.status !== 200) throw Error('Upstream HTTP ' + result.status);
         payload = JSON.parse(result.body);
+        if (payload.status === 0) throw Error(payload.msg || 'Video unavailable');
       } catch (e) {
         const response = await fetch(WORKER + '/api/post/' + encodeURIComponent(id) + '/playback');
         if (!response.ok) throw e;
@@ -214,7 +271,13 @@
       }
       if (payload.status !== 0 && !payload.error) findVideoStreams(payload);
     } catch (e) {
-      console.info('[Chigua] No accessible post playback stream', e);
+      console.warn('[Chigua] Post playback unavailable', e);
+    }
+    for (const slot of videoSlots.values()) {
+      if (!slot.querySelector('video')) {
+        const label = slot.querySelector('.post-inline-status');
+        if (label) label.textContent = '此处的嵌入视频暂时无法播放。';
+      }
     }
   }
 
@@ -242,8 +305,11 @@
       if (img) media.appendChild(img);
     }
     renderImages();
-    findVideoStreams(post);
-    await loadPostPlayback();
+    if (videoSlots.size) {
+      await loadPostPlayback();
+    } else {
+      findVideoStreams(post);
+    }
     status.textContent = '';
     if (!content.textContent.trim() && !imageJobs.length && !videoUrls.size) {
       status.textContent = '文章没有可显示的内容。';
