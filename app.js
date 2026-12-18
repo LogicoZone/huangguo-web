@@ -120,7 +120,9 @@ function translatePath(path) {
 // 页面读的是 {list:[...], total, page, pagecount}，源站给的是 {data:{items, pagination}}。
 function shapeResponse(path, raw) {
   const p = path.split('?')[0];
-  if (p === '/' || p === '/categories') return raw;
+  // Post details are not video records. Keep their original data/HTML/media fields
+  // so post.html can render them instead of receiving a video-shaped {list}.
+  if (p === '/' || p === '/categories' || /^\/posts\/[^/]+$/.test(p)) return raw;
   const d = raw && raw.data;
   if (!d) return raw;
   // 详情：包成 list
