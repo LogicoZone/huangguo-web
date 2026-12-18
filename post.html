@@ -75,6 +75,17 @@
       directError = e;
       console.warn('[Chigua] Direct dynamic endpoint unavailable; trying Worker', e);
     }
+    // Some upstream deployments also expose a plain read-only GET. Try it
+    // before the Worker, since a Worker code commit does not deploy Cloudflare.
+    try {
+      const response = await fetch(SITE + postEndpoint, { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw Error('Direct HTTP ' + response.status);
+      const parsed = await response.json();
+      if (parsed.error || parsed.status === 0) throw Error(parsed.error || parsed.msg || '文章不存在');
+      return parsed;
+    } catch (e) {
+      console.info('[Chigua] Plain GET unavailable; trying Worker', e);
+    }
     try {
       const response = await fetch(workerEndpoint, { headers: { Accept: 'application/json' } });
       if (!response.ok) throw Error('Worker HTTP ' + response.status);
