@@ -542,12 +542,14 @@ function dxPacket(method,path,obj){
   return {method,path,body:dxB64(bytes),content_type:obj===undefined?'':'application/json',visitor_id:''};
 }
 async function playViaDx(id,ep){
-  const base=SITE;
-  const r=await dxCall('playback',base,dxPacket('POST','/api/videos/'+id+'/episodes/'+ep+'/playback',{}));
-  if(r.status!==200)return null;
-  const d=JSON.parse(r.body).data||{};
-  const st=d.streams||{};
-  return {url:st.main||st.preview||'',hevc:st.hevc||'',cdn:d.cdn||{},duration:0};
+  const r=await dxCall('playback',SITE,dxPacket('POST','/api/videos/'+id+'/episodes/'+ep+'/playback',{}));
+  if(r.status!==200)throw new Error('源站播放接口 HTTP '+r.status);
+  const result=JSON.parse(r.body);
+  if(result.status===0)throw new Error(result.msg||'源站播放接口拒绝请求');
+  const data=result.data||{},streams=data.streams||{};
+  const url=streams.main||streams.preview||'';
+  if(!url)throw new Error(result.msg||'源站未提供此集播放地址');
+  return {url,hevc:streams.hevc||'',cdn:data.cdn||{}};
 }
 
 async function play(page, ep) {
@@ -655,6 +657,7 @@ async function handle(request) {
       const rawParam = decodeURIComponent(url.searchParams.get('url') || '');
       const epParam = url.searchParams.get('ep') || '1';
       const idMatch = (String(rawParam).match(/\/video\/(\d+)/) || String(rawParam).match(/^(\d+)$/) || [])[1] || '';
+      let playbackError = '';
       if (idMatch) {
         try {
           const dx = await playViaDx(idMatch, epParam);
@@ -673,9 +676,12 @@ async function handle(request) {
             } catch (e) {}
             return json({ url: dx.url, proxy: origin + '/raw?url=' + encodeURIComponent(dx.url), preferDirect: true, id: idMatch, ep: epParam, hevc: dx.hevc || '', source: 'dx150', declaredDuration: probe ? probe.duration : 0, workerProbe: probe });
           }
-        } catch (e) {}
+        } catch (e) { playbackError = String(e && e.message || e); }
       }
-      const info = await play(rawParam, epParam);
+      let info;
+      try { info = await play(rawParam, epParam); }
+      catch (e) { return json({url:'',id:idMatch,ep:epParam,error:playbackError||'播放来源不可访问',fallbackError:String(e && e.message || e)}); }
+      if (!info.stream) return json({url:'',id:idMatch,ep:epParam,error:playbackError||'视频来源没有可用播放地址'});
       return json({ url: info.stream, proxy: info.stream ? origin + '/raw?url=' + encodeURIComponent(info.stream) : '', preferDirect: true, id: info.id, ep: info.ep, title: info.title, source: info.source, declaredDuration: info.declared, workerProbe: info.probe });
     }
     if (p === '/recommend') return json(await category('ai-duanju', 'latest', 1, 20));
