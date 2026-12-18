@@ -39,11 +39,28 @@
 
 <footer>内容来自公开站点，仅作技术演示。请遵守当地法律法规与版权规则。</footer>
 
-<script src="app.js?v=20261113b"></script>
+<script src="app.js?v=20261218-ranks"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const STATE = { rank: 'hot', page: 0, pages: 1, total: 0, loading: false };
 const RANK_LABEL = { hot: '热播榜', recommend: '推荐榜', potential: '潜力榜' };
+
+// Rank endpoints may return direct video items, ranked wrappers, or legacy
+// Worker-style objects. Normalize all of them before rendering cards.
+function normalizeRankItem(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const video = entry.video || entry.vod || entry.item || entry.drama || entry;
+  const id = video.vod_id ?? video.id ?? video.video_id ??
+    entry.vod_id ?? entry.video_id ?? entry.id;
+  if (id == null || id === '' || id === 'undefined' || id === 'null') return null;
+  if (video.vod_name) return { ...video, vod_id: String(id) };
+  return {
+    ...fromItem({ ...video, id }),
+    vod_name: video.title || video.name ? cleanTitle(video.title || video.name) : cleanTitle(entry.title || entry.name),
+    vod_pic: mediaUrl(video.cover || video.vod_pic || entry.cover || ''),
+    vod_remarks: video.vod_remarks || remarksOf(video)
+  };
+}
 
 async function loadPage(reset) {
   if (STATE.loading) return;
@@ -54,10 +71,18 @@ async function loadPage(reset) {
   try {
     const next = reset ? 1 : STATE.page + 1;
     const d = await api('/ranks/' + STATE.rank + '?page=' + next + '&size=' + PAGE_SIZE);
-    const list = d.list || [];
-    STATE.page = d.page || next;
-    STATE.pages = d.pagecount || 1;
-    STATE.total = d.total || list.length;
+    const rawList = Array.isArray(d.list) ? d.list : (Array.isArray(d.data?.items) ? d.data.items : []);
+    const list = rawList.map(normalizeRankItem).filter(Boolean);
+    if (rawList.length && !list.length) {
+      console.error('[Ranks] No usable video IDs in API response', rawList.slice(0, 2));
+      throw Error('榜单数据缺少视频 ID');
+    }
+    STATE.page = Number(d.page) || next;
+    const total = Number(d.total) || 0;
+    STATE.pages = Number(d.pagecount) || (total > 0
+      ? Math.max(STATE.page, Math.ceil(total / PAGE_SIZE))
+      : STATE.page + (rawList.length >= PAGE_SIZE ? 1 : 0));
+    STATE.total = total || list.length;
     if (reset) grid.innerHTML = '';
     grid.insertAdjacentHTML('beforeend', gridHtml(list));
     bindCards(grid);
@@ -66,6 +91,7 @@ async function loadPage(reset) {
     const more = $('#more');
     if (more) more.onclick = () => loadPage(false);
   } catch (e) {
+    console.error('[Ranks] Failed to load ranking', e);
     setStatus($('#status'), '加载失败，请稍后重试。');
   } finally {
     STATE.loading = false;
