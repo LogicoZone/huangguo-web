@@ -125,7 +125,18 @@ function shapeResponse(path, raw) {
   if (!d) return raw;
   // 详情：包成 list
   if (/^\/detail\//.test(p)) return { list: [fromItem(d)], total: 1 };
-  // 分类 / 搜索 / 榜单：items -> list
+  // Ranking responses may wrap a video as {video:{id,...}, rank:...}.
+  // Preserve the raw entries for ranks.html to extract the correct video ID.
+  if (/^\/ranks\//.test(p) && Array.isArray(d.items)) {
+    const pg = d.pagination || {};
+    const size = Number(pg.page_size || pg.size) || Number(new URLSearchParams(path.split('?')[1] || '').get('size')) || PAGE_SIZE;
+    const page = Number(pg.page) || 1;
+    const total = Number(pg.total) || 0;
+    const pagecount = Number(pg.total_pages || pg.pagecount || pg.page_count) ||
+      (total > 0 ? Math.max(page, Math.ceil(total / size)) : page + (d.items.length >= size ? 1 : 0));
+    return { list: d.items, total, page, pagecount };
+  }
+  // 分类 / 搜索：items -> list
   if (Array.isArray(d.items)) {
     const pg = d.pagination || {};
     const requestedSize = Number(new URLSearchParams(path.split('?')[1] || '').get('size')) || PAGE_SIZE;
