@@ -519,7 +519,7 @@ async function getPlay(id, ep) {
   const r = await fetch(WORKER + '/api' + path, { headers: Object.assign({ 'Accept': 'application/json, text/plain, */*' }, sig) });
   if (!r.ok) throw Error('play HTTP ' + r.status);
   const d = await r.json();
-  if (!d || !d.url) throw Error('无播放地址');
+  if (!d || !d.url) throw Error((d && d.error) || '源站未提供可用播放地址');
   return { url: d.url, proxy: d.proxy || '', hevc: d.hevc || '', source: d.source || 'worker', declaredDuration: d.declaredDuration || 0 };
 }
 
